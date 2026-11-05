@@ -134,7 +134,7 @@ npm install
 
 That produces `dist/inleed.html`, `dist/inleed-dev.html` (readable, open with `#40` on the
 end of the URL to jump to bar 40) and `dist/inleed.exe`. `node tools/wav.mjs` renders the
-soundtrack to `dist/song.wav`. `EXTRA=-DDEBUG win/build.sh` builds an exe that dumps ten
+soundtrack to `dist/inleed.wav`. `EXTRA=-DDEBUG win/build.sh` builds an exe that dumps ten
 frames to BMP and quits, handy when you can't watch the screen.
 
 Texts live in `src/script.js`, notes in `src/song.js`. Change a melody, rebuild, both versions
