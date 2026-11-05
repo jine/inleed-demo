@@ -10,11 +10,11 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "Inleed AB"
+      VALUE "CompanyName", "Yelles AB"
       VALUE "FileDescription", "Inleed Demo - realtime procedural demo"
       VALUE "FileVersion", "1.0.0.0"
       VALUE "InternalName", "inleed"
-      VALUE "LegalCopyright", "(C) 2026 Inleed AB"
+      VALUE "LegalCopyright", "(C) 2026 Yelles AB"
       VALUE "OriginalFilename", "inleed.exe"
       VALUE "ProductName", "Inleed Demo"
       VALUE "ProductVersion", "1.0.0.0"
