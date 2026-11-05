@@ -1,0 +1,15 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "description": "INLEED // host the planet - realtime demo (browser + win64)",
+  "scripts": {
+    "build": "./build.sh"
+  },
+  "author": "Inleed",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "private": true
+}

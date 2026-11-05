@@ -1,0 +1,6 @@
+node_modules/
+dist/song.wav
+dist/inleed-dev.html
+win/app.res
+win/blob.h
+win/data.h
