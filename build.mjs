@@ -24,7 +24,10 @@ const css = 'body{margin:0;background:#000;overflow:hidden}canvas{width:100vw;he
 const shell = js => `<!doctype html><meta charset=utf-8><title>INLEED</title><style>${css}</style><canvas id=c></canvas><p id=m>PRECALC...</p><script>${js}</script>`;
 
 fs.mkdirSync(new URL('dist/', import.meta.url), { recursive: true });
-fs.writeFileSync(new URL('dist/inleed-dev.html', import.meta.url), shell('\n' + runtime));
+// dev build shows its own size too (same fixpoint trick as the packed one below)
+let dev = '', prev = -1;
+for (let k = 0; k < 8 && Buffer.byteLength(dev) !== prev; k++) { prev = Buffer.byteLength(dev); dev = shell('\n' + sized(prev)); }
+fs.writeFileSync(new URL('dist/inleed-dev.html', import.meta.url), dev);
 
 // the page shows its own size, so iterate until the embedded number matches the output
 let min, packed, out = '', n = -1;

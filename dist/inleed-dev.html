@@ -1,0 +1,292 @@
+<!doctype html><meta charset=utf-8><title>INLEED</title><style>body{margin:0;background:#000;overflow:hidden}canvas{width:100vw;height:100vh;object-fit:contain;display:block}p{position:fixed;inset:0;margin:0;display:grid;place-items:center;color:#48a0d9;font:bold 24px monospace;letter-spacing:4px;text-align:center;line-height:2}a{display:inline-block;margin:90px 14px 0;padding:10px 22px;border:2px solid #2e93d1;color:#48a0d9;font-size:16px;text-decoration:none;cursor:pointer}a:hover{background:#2e93d1;color:#000}i{position:relative;display:inline-block;font-style:normal}small{position:absolute;left:50%;transform:translateX(-50%);top:100%;margin-top:10px;white-space:nowrap;font-size:11px;color:#1b86c8;opacity:.7;letter-spacing:2px;line-height:1}b{color:#a8dcff;font-weight:inherit;text-shadow:0 0 8px #2e93d1}a:hover b{color:#000;text-shadow:none}</style><canvas id=c></canvas><p id=m>PRECALC...</p><script>
+var EXESIZE=64000,HTMLSIZE=30602;
+// ---- Shared song definition (source of truth for both HTML and EXE builds) ----
+// 128 BPM, 16 steps per bar. Bars 0..64, then a short tail.
+var SR = 44100, BPM = 128, ST = 60 / BPM / 4, BAR = ST * 16, SONGLEN = 124;
+
+// chord tones (3 voices) + bass root. order: a f c g d e
+var CH = [[57,60,64,33],[57,60,65,29],[55,60,64,36],[55,59,62,31],[57,62,65,38],[56,59,64,28]];
+var PROG = "afcgafcgafcgafcgafcgafcgafcgafcg" + "dafedafe" + "afcgafcg" + "dafedafe" + "afcgafcg" + "a";
+
+// melodies: note+octave . length in 16th steps
+var LEAD_A = "e5.4 a5.2 b5.2 c6.4 b5.2 a5.2 a5.6 g5.2 f5.4 e5.2 f5.2 g5.4 e5.2 c5.2 e5.4 g5.2 c6.2 b5.6 a5.2 g5.4 d5.4 " +
+             "e5.4 a5.2 b5.2 c6.4 d6.2 e6.2 f6.4 e6.2 d6.2 c6.4 a5.4 g5.4 c6.2 e6.2 d6.4 c6.2 b5.2 b5.4 g5.2 a5.2 b5.8";
+var LEAD_B = "d5.4 f5.4 a5.4 d6.4 c6.6 b5.2 a5.4 e5.4 f5.4 a5.4 c6.4 f6.4 e6.8 d6.4 b5.4 " +
+             "a5.2 d6.2 f6.4 e6.2 d6.2 a5.4 c6.4 e6.4 a6.8 g6.2 f6.2 e6.2 c6.2 a5.4 c6.4 b5.4 g#5.4 e5.8";
+
+// instruments: 0 kick 1 snare 2 hat 3 open hat 4 bass 5 arp(note=chord idx) 6 lead
+// event: [step, instrument, note, lengthSteps, velocity]
+function songEvents() {
+  var E = [], b, k, s0, ci, root, pat, v;
+  function mel(str, s) {
+    str.split(" ").forEach(function (tk) {
+      var p = tk.split("."), n = p[0], l = +p[1];
+      E.push([s, 6, 12 * (+n[n.length - 1] + 1) + "c d ef g a b".indexOf(n[0]) + (n[1] == "#"), l, 1]);
+      s += l;
+    });
+  }
+  for (b = 0; b < 65; b++) {
+    s0 = b * 16; ci = "afcgde".indexOf(PROG[b]); root = CH[ci][3];
+    // arp
+    if (b == 64) E.push([s0, 5, ci, 24, .9]);
+    else for (k = 0; k < 16; k++) E.push([s0 + k, 5, ci, 1, (k & 1 ? .55 : 1) * Math.min(1, (b * 16 + k + 4) / 40)]);
+    // bass
+    pat = b < 4 ? "" : b < 8 ? "o-------o-------" : (b < 16 || (b >= 32 && b < 40)) ? "o.O.o.O.o.O.o.O." : "o.oOo.oOo.oOo.oO";
+    if (b == 64) E.push([s0, 4, root, 16, 1]);
+    else for (k = 0; k < 16; k++) if (pat[k] == "o" || pat[k] == "O") {
+      for (v = 1; pat[k + v] == "-"; v++);
+      E.push([s0 + k, 4, root + (pat[k] == "O" ? 12 : 0), v, b < 8 ? .6 : 1]);
+    }
+    // drums
+    if ((b >= 8 && b < 32) || (b >= 36 && b < 64)) for (k = 0; k < 16; k += 4) E.push([s0 + k, 0, 0, 4, 1]);
+    if (b == 64) E.push([s0, 0, 0, 4, 1]);
+    if (b == 15 || b == 31 || b == 39 || b == 55)
+      for (k = 4; k < 16; k++) { if (k == 4 || k >= 8) E.push([s0 + k, 1, 0, 1, .35 + .65 * k / 16]); }
+    else if ((b >= 16 && b < 32) || (b >= 40 && b < 64)) { E.push([s0 + 4, 1, 0, 1, 1]); E.push([s0 + 12, 1, 0, 1, 1]); }
+    if (b >= 8 && b < 64) for (k = 0; k < 16; k++) {
+      if (k % 4 == 2) E.push([s0 + k, 3, 0, 1, .8]);
+      else if (b >= 40 || (b >= 16 && b < 32 && k & 1)) E.push([s0 + k, 2, 0, 1, k & 1 ? .5 : .8]);
+    }
+  }
+  mel(LEAD_A, 16 * 16); mel(LEAD_A, 24 * 16); mel(LEAD_B, 32 * 16); mel(LEAD_A, 40 * 16);
+  mel(LEAD_B, 48 * 16); mel(LEAD_A, 56 * 16); mel("a5.24", 64 * 16);
+  return E;
+}
+// ---- SID-flavoured software synth. Written C-style so win/main.c can mirror it 1:1. ----
+// Renders the full song into two Float32Arrays (stereo).
+function synth(E) {
+  var N = SR * SONGLEN | 0, L = new Float32Array(N), R = new Float32Array(N),
+      ARP = new Float32Array(N), LEAD = new Float32Array(N), PI = Math.PI,
+      seed = 1, e, i, j, n, t, x, f, ph, env, dur, i0, a, lo, bd, hi, sc, vel, nt;
+  function rnd() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2147483648 - 1; }
+  function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  function put(buf, k, v) { if (k < N) buf[k] += v; }
+  for (e = 0; e < E.length; e++) {
+    i0 = E[e][0] * ST * SR | 0; nt = E[e][2]; dur = E[e][3] * ST; vel = E[e][4];
+    ph = 0; lo = bd = 0; x = 0;
+    switch (E[e][1]) {
+      case 0: // kick: sine with pitch drop + click
+        for (j = 0; j < SR * .4; j++) {
+          t = j / SR; ph += (45 + 120 * Math.exp(-t * 28)) / SR;
+          a = Math.sin(2 * PI * ph) * Math.exp(-t * 7) * 1.4;
+          a = Math.tanh(a * 1.6) * .7 * vel;
+          put(L, i0 + j, a); put(R, i0 + j, a);
+        } break;
+      case 1: // snare: noise + body
+        for (j = 0; j < SR * .25; j++) {
+          t = j / SR; ph += 185 / SR;
+          a = (rnd() * Math.exp(-t * 16) * .45 + Math.sin(2 * PI * ph) * Math.exp(-t * 30) * .4) * vel;
+          put(L, i0 + j, a); put(R, i0 + j, a);
+        } break;
+      case 2: case 3: // hats: highpassed noise
+        sc = E[e][1] == 2 ? 70 : 18;
+        for (j = 0; j < SR * .2; j++) {
+          t = j / SR; f = rnd(); a = (f - x) * Math.exp(-t * sc) * .12 * vel; x = f;
+          put(L, i0 + j, a); put(R, i0 + j, a * .7);
+        } break;
+      case 4: // bass: pulse through resonant lowpass with pluck envelope
+        f = mtof(nt);
+        for (j = 0; j < (dur + .05) * SR; j++) {
+          t = j / SR; ph += f / SR; ph -= Math.floor(ph);
+          a = ph < .5 ? 1 : -1;
+          sc = 2 * Math.sin(PI * Math.min(.22, (180 + 2600 * Math.exp(-t * 14)) / SR));
+          lo += sc * bd; hi = a - lo - .35 * bd; bd += sc * hi;
+          env = Math.min(1, t * 400) * (t < dur ? 1 : Math.max(0, 1 - (t - dur) * 20));
+          a = lo * env * .32 * vel;
+          put(L, i0 + j, a); put(R, i0 + j, a);
+        } break;
+      case 5: // arp: fast SID chord arpeggio, pulse wave with slow PWM
+        for (j = 0; j < (dur + .04) * SR; j++) {
+          t = j / SR; n = (i0 + j) / SR;
+          f = mtof(CH[nt][Math.floor(n / (ST / 4)) % 3]);
+          ph += f / SR; ph -= Math.floor(ph);
+          a = ph < .3 + .15 * Math.sin(n * 1.7) ? 1 : -1;
+          env = Math.min(1, t * 500) * Math.exp(-t * (dur > 1 ? 1.2 : 9)) * (t < dur ? 1 : Math.max(0, 1 - (t - dur) * 25));
+          put(ARP, i0 + j, a * env * .16 * vel);
+        } break;
+      case 6: // lead: PWM pulse, octave blip attack, delayed vibrato
+        for (j = 0; j < (dur + .1) * SR; j++) {
+          t = j / SR; n = (i0 + j) / SR;
+          f = mtof(nt + (t < .03 ? 12 : 0) + .3 * Math.sin(2 * PI * 5.5 * t) * Math.min(1, Math.max(0, (t - .15) * 4)));
+          ph += f / SR; ph -= Math.floor(ph);
+          a = ph < .3 + .18 * Math.sin(n * 2.3) ? 1 : -1;
+          env = Math.min(1, t * 300) * (.7 + .3 * Math.exp(-t * 8)) * (t < dur ? 1 : Math.max(0, 1 - (t - dur) * 12));
+          put(LEAD, i0 + j, a * env * .14 * vel);
+        } break;
+    }
+  }
+  // arp bus: swept state-variable lowpass (intro opens up, break wobbles)
+  lo = bd = 0;
+  for (i = 0; i < N; i++) {
+    n = i / SR / BAR;
+    f = n < 8 ? 250 * Math.pow(20, n / 8) : (n >= 32 && n < 40) ? 700 + 2300 * (.5 + .5 * Math.cos((n - 32) * PI / 2)) : 5000;
+    sc = 2 * Math.sin(PI * f / SR);
+    lo += sc * bd; hi = ARP[i] - lo - .6 * bd; bd += sc * hi;
+    L[i] += lo * .8; R[i] += lo;
+  }
+  // lead: ping-pong echo (dotted 8th)
+  // (ARP buffer is re-used as the left echo line)
+  j = 3 * ST * SR | 0;
+  var EL = ARP.fill(0), ER = new Float32Array(N);
+  for (i = 0; i < N; i++) {
+    EL[i] = i >= j ? LEAD[i - j] + ER[i - j] * .4 : 0;
+    ER[i] = i >= j ? EL[i - j] * .4 : 0;
+    L[i] = Math.tanh((L[i] + LEAD[i] + EL[i] * .3 + ER[i] * .1) * .9);
+    R[i] = Math.tanh((R[i] + LEAD[i] + ER[i] * .3 + EL[i] * .1) * .9);
+  }
+  return [L, R];
+}
+// ---- Shared texts + logo wordmark (source of truth for both builds) ----
+// terminal: [bar to start, text]. Lines starting with "$" are "typed", others print fast.
+var TERM = [
+  [.3, "INLEED BIOS v26.11   (C) 2026 INLEED HOSTING"],
+  [.8, "CPU: 128 x EPYC CORES ........... OK"],
+  [1.15, "MEMORY TEST: 65536K .............. OK"],
+  [1.5, "NVME ARRAY: 24 DRIVES ............ OK"],
+  [1.85, "UPLINK: 2 x 100 GBIT ............. OK"],
+  [2.4, "$ ssh root@rack01.inleed.se"],
+  [3.6, "Authenticating... ****************"],
+  [4.1, "ACCESS GRANTED. Welcome back, operator."],
+  [4.6, "$ ./demo --sid --procedural --volume=11"],
+  [6.0, "Spinning up servers ......"],
+  [6.6, "Ready. Hold on to your packets."]
+];
+var SCROLL = "INLEED PRESENTS ITS FIRST EVER DEMO ...   100% PROCEDURAL GRAPHICS - 100% SYNTHESIZED SID SOUND - ZERO BYTES OF STOCK FOOTAGE ...   " +
+  "WE KEEP YOUR SITES FAST, YOUR SERVERS COOL AND YOUR UPTIME HIGH ...   NO PACKETS WERE HARMED IN THE MAKING OF THIS PRODUCTION ...   ";
+var OVER = [[40, "ACCESS GRANTED"], [44, "HOST THE PLANET"], [48, "UPTIME 99.99%"], [52, "root@inleed:~#"]];
+var GREETS = "GREETINGS TO:  ALL INLEED CUSTOMERS  *  THE SUPPORT CREW  *  THE DEV TEAM  *  THE ON-CALL HEROES OF THE NIGHT SHIFT  *  " +
+  "EVERY SYSADMIN WHO EVER REBOOTED ON A FRIDAY  *  AND YOU!";
+var SITE = "https://inleed.se";
+// "inleed" letters from inleed-logo-dark.svg (the mark itself is drawn analytically in the shader)
+var WORD = [
+  "M60.6966 30.8948V10.6884H56.3955V30.8948H60.6966Z",
+  "M77.2828 30.8948V20.5548C77.2828 17.7142 75.7291 15.8962 72.5081 15.8962C70.1207 15.8962 68.3396 17.0514 67.3922 18.1687V16.256H63.5459V30.8948H67.3922V21.0472C68.0365 20.1761 69.2112 19.3239 70.727 19.3239C72.3565 19.3239 73.4175 20.0246 73.4175 22.0509V30.8948H77.2828Z",
+  "M83.8844 30.8948V10.6884H80.0381V30.8948H83.8844Z",
+  "M93.5245 31.2546C95.7982 31.2546 98.1098 30.5539 99.5498 29.2283L97.8635 26.7474C96.9161 27.6565 95.1919 28.2056 93.9414 28.2056C91.4593 28.2056 89.9813 26.6528 89.735 24.7969H100.611V23.9636C100.611 19.1724 97.6551 15.8962 93.2782 15.8962C88.8256 15.8962 85.6992 19.3239 85.6992 23.5659C85.6992 28.2625 89.0719 31.2546 93.5245 31.2546ZM96.8972 22.2024H89.6782C89.8487 20.7442 90.8908 18.9641 93.2782 18.9641C95.8361 18.9641 96.8024 20.801 96.8972 22.2024Z",
+  "M109.229 31.2546C111.502 31.2546 113.814 30.5539 115.254 29.2283L113.568 26.7474C112.62 27.6565 110.896 28.2056 109.645 28.2056C107.163 28.2056 105.685 26.6528 105.439 24.7969H116.315V23.9636C116.315 19.1724 113.359 15.8962 108.982 15.8962C104.53 15.8962 101.403 19.3239 101.403 23.5659C101.403 28.2625 104.776 31.2546 109.229 31.2546ZM112.601 22.2024H105.382C105.553 20.7442 106.595 18.9641 108.982 18.9641C111.54 18.9641 112.507 20.801 112.601 22.2024Z",
+  "M132 30.8948V10.6884H128.116V18.1308C126.96 16.6537 125.331 15.8962 123.606 15.8962C119.874 15.8962 117.107 18.8126 117.107 23.5849C117.107 28.4708 119.893 31.2546 123.606 31.2546C125.35 31.2546 126.96 30.4782 128.116 29.02V30.8948H132ZM124.781 27.8269C122.602 27.8269 121.086 26.1036 121.086 23.5849C121.086 21.0472 122.602 19.3239 124.781 19.3239C126.089 19.3239 127.472 20.0246 128.116 20.9904V26.1604C127.472 27.1452 126.089 27.8269 124.781 27.8269Z"
+];
+var SCENE_FS="uniform vec2 R;uniform vec4 U;uniform sampler2D X;out vec4 O;\n#define PI 3.1415927\nfloat T,BR,K,SN,MID,GLW;float hs(float n){return fract(sin(n*12.9898)*43758.545);}float hv(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.545);}mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}float sbox(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}float sbox2(vec2 p,vec2 b){vec2 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,q.y),0.);}vec4 tx(vec2 u){return texture(X,vec2(u.x,1.-u.y));}vec3 lin(vec3 c){return c*c;}vec3 rowc(float r){return lin(r<.5?vec3(.282,.627,.851):r<1.5?vec3(.18,.576,.82):vec3(.106,.525,.784));}vec3 cam(vec2 uv,vec3 ro,vec3 ta,float roll,float fov){vec2 p=(uv-.5)*vec2(R.x/R.y,1.)*2.;vec3 f=normalize(ta-ro),r=normalize(cross(vec3(sin(roll),cos(roll),0.),f)),u=cross(f,r);return normalize(p.x*r+p.y*u+fov*f);}\n#define NRM(F,p)normalize(vec2(1,-1).xyy*F(p+vec2(1,-1).xyy*.001)+vec2(1,-1).yyx*F(p+vec2(1,-1).yyx*.001)+vec2(1,-1).yxy*F(p+vec2(1,-1).yxy*.001)+vec2(1,-1).xxx*F(p+vec2(1,-1).xxx*.001))\nvec2 mark2(vec2 p,float a){vec2 q=p-vec2(14.36,10.15);q.y-=.0903*q.x;float r=clamp(floor(q.y/12.22+.5),0.,2.);q.y-=r*12.22;float k=clamp(a*2.-r*.3,0.,1.);q.x+=90.*(1.-k)*(1.-k);vec2 m=vec2(sbox2(q,vec2(14.36,5.085)),r);q=p-vec2(38.7,8.29);q.y+=.4014*q.x;r=clamp(floor(q.y/12.19+.5),0.,2.);q.y-=r*12.19;k=clamp(a*2.-r*.3-.2,0.,1.);q.x-=90.*(1.-k)*(1.-k);float d=sbox2(q,vec2(7.99,5.075))*.93;return d<m.x?vec2(d,r):m;}vec3 bgGrid(vec3 ro,vec3 rd,float fy){vec3 c=lin(vec3(.03,.06,.12))*(1.2-abs(rd.y));if(rd.y<0.){float t=(fy-ro.y)/rd.y;vec2 g=ro.xz+rd.xz*t;g.y+=T*1.5;vec2 a=abs(fract(g)-.5);c+=lin(vec3(.2,.55,1.))*smoothstep(.06,0.,.5-max(a.x,a.y))*exp(-t*.07)*(.5+K*.8);}return c;}vec3 sTerm(vec2 uv,float b){float sy=smoothstep(0.,.3,b)*(1.-smoothstep(7.45,7.7,b)),sx=1.-smoothstep(7.7,7.9,b)*.998;vec2 c=uv-.5;c*=1.+dot(c,c)*.3;vec2 u=c/vec2(sx,max(sy,.003))+.5;if(u.x<0.||u.x>1.||u.y<0.||u.y>1.)return vec3(0);float g=tx(u).r,gl=0.;for(int i=-3;i<=3;i++)gl+=tx(u+vec2(float(i)*.0025,0)).r+tx(u+vec2(0,float(i)*.004)).r;vec3 ph=vec3(.25,.75,1.);vec3 col=vec3(.008,.015,.03)+ph*(g*1.5+gl*.06);col*=.7+.3*sin(u.y*720.*PI);col+=ph*.03*smoothstep(.85,1.,fract(u.y*.6+b*.5));col*=.92+.08*hs(floor(T*30.));col*=smoothstep(0.,.03,u.x)*smoothstep(1.,.97,u.x)*smoothstep(0.,.03,u.y)*smoothstep(1.,.97,u.y);return col*(1.+3.*(1.-sy)+20.*(1.-sx));}float LB,SM,SH,DP,SP,HH,NR,G_r,G_hw;vec3 G_l;void lcol(vec3 s,vec2 c,float hw,float sl,float side,inout float md){vec2 q=s.xy-c;q.y-=sl*q.x*SH;float r=clamp(floor(q.y/SP+.5),-NR,2.+NR);q.y-=r*SP;float k=clamp(LB*1.2-r*.25-side*.3,0.,1.);q.x+=(1.-2.*side)*90.*(1.-k)*(1.-k);vec3 l=vec3(q,s.z);float d=(sbox(l,vec3(hw,HH,DP)-.4)-.4)/sqrt(1.+sl*sl*SH*SH);if(d<md){md=d;G_r=r;G_l=l;G_hw=hw;}}float mapL(vec3 p){vec3 s=vec3(p.x*10.+23.4,-p.y*10.+20.5,p.z*10.);s.y+=5.*abs(sin(PI*LB*2.))*smoothstep(1.,1.5,LB)*(1.-smoothstep(3.,3.5,LB));float d=1e9;lcol(s,vec2(14.36,10.15),14.36,.0903,0.,d);lcol(s,vec2(mix(38.7,45.06,SM),mix(8.29,10.15,SM)),mix(7.99,14.36,SM),-.4014,1.,d);return d*.1;}vec3 env(vec3 r){return lin(vec3(.2,.4,.7))*(.3+.7*smoothstep(-.2,1.,r.y))+smoothstep(.96,.99,sin(r.y*9.+r.x*2.))*.7;}vec3 sLogo(vec2 uv,float lb){LB=lb;SM=smoothstep(3.,5.,lb);SH=1.-SM;DP=mix(1.2,18.,smoothstep(4.,6.,lb));float S2=smoothstep(5.,6.,lb);SP=mix(12.2,11.,S2);HH=mix(5.08,4.6,S2);NR=floor(clamp((lb-5.5)*4.,0.,9.));float o=smoothstep(2.5,6.,lb)*.75-smoothstep(6.,7.5,lb)*.55,dn=smoothstep(5.5,8.,lb);vec3 ta=vec3(mix(0.,.63,SM),-dn*.4,-dn*1.9);float dist=mix(9.,6.5,smoothstep(0.,5.,lb))-dn*dn*4.2;vec3 ro=ta+vec3(-sin(o)*dist,.4+sin(lb*.8)*.4*(1.-dn),-cos(o)*dist);vec3 rd=cam(uv,ro,ta,sin(lb*.6)*.06,1.8);vec3 col=bgGrid(ro,rd,-3.);float t=0.,d;for(int i=0;i<110;i++){d=mapL(ro+rd*t);if(d<.0005*t||t>30.)break;t+=d;}if(t<30.){vec3 p=ro+rd*t,n=NRM(mapL,p);mapL(p);float rr=mod(G_r,3.);vec3 ld=normalize(vec3(-.5,.8,-.6)),alb=mix(rowc(rr),vec3(.015,.018,.022),S2*.9);float dif=max(dot(n,ld),0.),fre=pow(1.-max(dot(-rd,n),0.),4.);float sp=pow(max(dot(reflect(rd,n),ld),0.),40.);col=alb*(.12+dif*1.3)+(sp*.6+env(reflect(rd,n))*(fre*.8+.05))*(1.-S2*.75)+rowc(rr)*K*.25*(1.-S2);if(n.z<-.5&&S2>0.){vec2 f=G_l.xy;float bw=G_hw/3.,bay=floor((f.x+G_hw)/bw),fx=fract((f.x+G_hw)/bw);vec3 em=rowc(rr)*smoothstep(.5,.15,abs(f.y+HH-1.1))*(1.2+3.*K);float on=step(.4,hv(vec2(bay,G_r)+floor(T*(3.+hv(vec2(G_r,bay))*6.))));float ld2=length(vec2((fx-.12)*bw,f.y-HH+1.2));em+=mix(vec3(.2,1.,.4),vec3(.3,.7,1.),hv(vec2(bay,G_r*3.)))*on*(smoothstep(.6,.3,ld2)*3.+.3/(ld2*ld2+.3));em+=vec3(.03,.05,.08)*step(.5,fract(f.x*1.5))*step(abs(f.y-.5),1.6);col=col*(1.-smoothstep(.3,0.,min(fx,1.-fx)*bw)*.7*S2)+em*S2;}col=mix(col,bgGrid(ro,rd,-3.),1.-exp(-t*t*.002));}return col*smoothstep(0.,.3,lb);}float mapDC(vec3 p){vec3 q=p;q.x=abs(q.x);float d=p.y,c;MID=0.;c=3.-p.y;if(c<d){d=c;MID=1.;}c=sbox(vec3(q.x-1.6,p.y-1.1,mod(p.z,.62)-.31),vec3(.6,1.1,.3));if(c<d){d=c;MID=2.;}c=sbox2(vec2(q.x-.7,p.y-2.6),vec2(.16,.03));if(c<d){d=c;MID=3.;}return d;}vec3 rackFace(vec3 p){float zc=mod(p.z,.62)-.31,cab=floor(p.z/.62)+step(0.,p.x)*517.;float u=floor(p.y/.089),fy=fract(p.y/.089),ty=hv(vec2(u,cab));vec3 c=vec3(.012,.014,.02);if(ty<.12||abs(zc)>.29||p.y>2.15)return c*.5;c*=.3+.7*smoothstep(0.,.1,fy)*smoothstep(1.,.9,fy);c+=.012*step(.5,fract(zc*70.))*step(.3,fy)*step(fy,.7)*step(-.1,zc);vec3 em=vec3(0);for(int i=0;i<3;i++){float fi=float(i),d=length(vec2(zc+.25-fi*.024,(fy-.5)*.089));float on=step(.35,hv(vec2(u+fi*31.,cab)+floor(T*(2.+fi*5.)*(.5+hv(vec2(cab,u))))));vec3 lc=fi<1.?vec3(.15,1.,.35):(fi>1.&&hv(vec2(u,cab+9.))<.15)?vec3(1.,.35,.05):vec3(.25,.6,1.);em+=lc*on*(smoothstep(.006,.003,d)*5.+.00002/(d*d+.00002)*.6);}if(ty>.78)em+=rowc(mod(u,3.))*smoothstep(.14,.06,abs(fy-.5))*step(.0,zc)*(.8+3.*K);return c+em;}vec3 dcSurf(vec3 p,vec3 n){float m=MID;vec3 c,a=vec3(.02);if(m<.5){vec2 g=fract(p.xz/.6);float perf=abs(p.x)<.95?.6+.4*step(.3,length(fract(p.xz/.04)-.5)):1.;a=vec3(.03,.035,.045)*step(.02,g.x)*step(.02,g.y)*perf;c=vec3(0);}else if(m<1.5){c=lin(vec3(.6,.85,1.))*4.*smoothstep(.08,.06,abs(p.x))*step(.25,fract(p.z/2.));a=vec3(.01);}else if(m<2.5){c=(abs(n.x)>.5&&abs(p.x)<1.05)?rackFace(p):vec3(.006);a=vec3(.04);}else{c=vec3(0);a=vec3(.06);}vec3 L=vec3(0,2.9,p.z)-p;float dl=length(L);return c+a*(max(dot(n,L/dl),0.)*6./(1.+dl*dl)+.05);}float dcMarch(vec3 ro,vec3 rd,int N){float t=.01;GLW=0.;for(int i=0;i<160;i++){if(i>=N)break;vec3 p=ro+rd*t;float d=mapDC(p);float dl=length(vec2(abs(p.x)-.7,p.y-2.5));GLW+=pow(fract(p.z*.07-T*1.1+step(0.,p.x)*.5),14.)*.0006/(dl*dl+.0004)*min(d,.3);if(d<.0004*t||t>45.)break;t+=d;}return t;}vec3 sDC(vec2 uv,float lt){float ct=floor(lt/4.),f=lt-ct*4.;vec3 ro,ta;float roll=0.,fov=1.6;if(ct<1.){ro=vec3(sin(T*.4)*.2,1.1,T*1.6);ta=ro+vec3(sin(T*.3)*.3,-.05,1);}else if(ct<2.){ro=vec3(.3,2.25,T*1.4);ta=ro+vec3(-.2,-.45,1);roll=.15;}else if(ct<3.){ro=vec3(.55,1.1+sin(T)*.2,T*1.2);ta=ro+vec3(.75,-.08,.8);}else{ro=vec3(0,.5+f*.2,T*1.6+f*f*4.);ta=ro+vec3(0,.1,1);fov=1.6-f*.25;roll=f*.2;}vec3 rd=cam(uv,ro,ta,roll,fov);float t=dcMarch(ro,rd,160),m=MID,gl=GLW;vec3 p=ro+rd*t,n=NRM(mapDC,p);mapDC(p);vec3 col=dcSurf(p,n);if(m<.5){vec3 r=reflect(rd,n);float t2=dcMarch(p+n*.002,r,70);vec3 p2=p+r*t2,n2=NRM(mapDC,p2);mapDC(p2);col+=(dcSurf(p2,n2)*exp(-t2*.08)+GLW*lin(vec3(.3,.7,1.)))*.35;}vec3 fc=lin(vec3(.04,.08,.14));col=mix(col,fc,1.-exp(-t*.045))+gl*lin(vec3(.35,.75,1.))*(1.+K);return col;}vec3 sOld(vec2 uv,float lt){vec2 p=(uv-.5)*vec2(R.x/R.y,1.);float v=sin(p.x*7.+T)+sin(p.y*6.-T*1.2)+sin((p.x+p.y)*5.+T*.8)+sin(length(p*9.+vec2(sin(T*.5),cos(T*.3))*3.)-T*1.5);vec3 col=lin(vec3(.06,.14,.32))*(1.1+.9*sin(v*1.3+vec3(0,.5,1.1)));if(p.y<-.12){float z=.3/(-.12-p.y);vec2 f=rot(sin(T*.3)*.4)*vec2(p.x*z,z)+vec2(0,T*3.);float ch=mod(floor(f.x)+floor(f.y),2.);col=mix(col,mix(lin(vec3(.04,.15,.4)),lin(vec3(.5,.75,1.)),ch)*(1.+K*.5),smoothstep(.0,.06,-.12-p.y)*exp(-z*.08));}for(int i=0;i<7;i++){float fi=float(i),y=.1+.16*sin(T*1.7+fi*.38),bar=1.-abs(p.y-y)/.017;if(bar>0.)col=lin(.5+.5*cos(fi*.5+vec3(3.6,4.4,5.4)))*(bar*1.5+pow(bar,12.)*2.);}float ph=fract(BR*2.),x0=sin(T*.9)*.5,y0=-.03+.26*(1.-pow(2.*ph-1.,2.));vec2 sq=vec2(1.+.25*smoothstep(.1,0.,ph)+.25*smoothstep(.9,1.,ph),1.);vec2 sv=(p-vec2(x0,y0))*sq*vec2(1,-1)*130.+vec2(23.4,20.5);col*=1.-smoothstep(4.,-2.,mark2(sv-vec2(4,-6),9.).x)*.6;vec2 m=mark2(sv,9.);vec3 mc=rowc(m.y)*(1.4+.8*sin(sv.y*.35-T*5.))+smoothstep(1.2,0.,abs(m.x+.7))*.5;col=mix(col,mc,smoothstep(.5,-.5,m.x));vec2 su=vec2(uv.x,uv.y+.055*sin(uv.x*7.+T*3.));float s=tx(su).r,sh=tx(su+vec2(-.004,.007)).r;vec3 sc=mix(lin(vec3(1.,.3,.7)),lin(vec3(1.,.95,.4)),clamp((su.y-.11)*16.,0.,1.));col=mix(mix(col,vec3(0),sh*.8),sc*1.6,s);return col;}vec2 CID;float CW,CH2;float mapCity(vec3 p){vec2 id=floor(p.xz/4.),q=mod(p.xz,4.)-2.;float h=.75+8.*pow(hv(id),3.),w=.8+.7*hv(id+3.1);float d=sbox(vec3(q.x,p.y-h,q.y),vec3(w,h,w));MID=1.;d=min(d,2.5-max(abs(q.x),abs(q.y)));if(p.y<d){d=p.y;MID=0.;}CID=id;CW=w;CH2=h;return d;}vec3 neon(float h){return h<.25?vec3(0,1,.9):h<.5?vec3(1,.1,.8):h<.75?vec3(.2,.5,1):vec3(1,.6,.1);}vec3 sCity(vec2 uv,float lt){float up=smoothstep(7.,10.,lt)*(1.-smoothstep(12.,14.5,lt));vec3 ro=vec3(sin(lt*.7)*.3,1.3+.5*sin(lt*.5)+up*26.,T*7.);vec3 ta=ro+vec3(sin(lt*.4)*.3,-.08-up*1.1,1);vec3 rd=cam(uv,ro,ta,sin(lt*.7)*.2*(1.-up),1.5);float t=.1,d;for(int i=0;i<140;i++){d=mapCity(ro+rd*t);if(d<.001*t||t>90.)break;t+=d;}vec3 sky=mix(lin(vec3(.25,.05,.3)),vec3(0),smoothstep(-.05,.4,rd.y));vec3 col=sky;if(t<90.){vec3 p=ro+rd*t,n=NRM(mapCity,p);mapCity(p);if(MID<.5){vec2 g=abs(fract(p.xz)-.5);col=lin(vec3(.1,.6,1.))*smoothstep(.04,0.,.5-max(g.x,g.y))*.5;float st=smoothstep(.06,0.,abs(mod(p.x+2.,4.)-2.)-.02);col+=lin(vec3(1,.2,.8))*st*pow(fract(p.z*.04-T*.4+hv(floor(p.xz/4.))),8.)*3.;}else{vec3 nc=neon(hv(CID+5.3));vec2 fu=abs(n.x)>.5?vec2(p.z,p.y):abs(n.z)>.5?vec2(p.x,p.y):p.xz;vec2 ci=floor(fu/vec2(.16,.22)),b=floor(fract(fu/vec2(.16,.22))*vec2(6,8));float on=step(b.x,4.5)*step(b.y,6.5)*step(.5,hv(ci*vec2(1,.37)+b*vec2(7.1,3.3)+floor(T*3.+hv(ci)*9.)));float rn=pow(fract(hv(vec2(ci.x,CID.x+CID.y))+ci.y*.04+T*(.3+.5*hv(vec2(ci.x,7.)))),5.);vec3 a=abs(abs(vec3(mod(p.x,4.)-2.,p.y-CH2,mod(p.z,4.)-2.))-vec3(CW,CH2,CW));float e=smoothstep(.06,0.,a.x+a.y)+smoothstep(.06,0.,a.y+a.z)+smoothstep(.06,0.,a.x+a.z);col=vec3(.005,.005,.01)+nc*(on*rn*2.5+on*.06+e*1.5+smoothstep(.97,1.,fract(p.y*.25-T*.5))*.6);}col=mix(col,sky,1.-exp(-t*.025));}vec2 gu=uv+vec2((hv(vec2(floor(uv.y*30.),floor(T*20.)))-.5)*.04*SN,0);float ov=tx(gu).g;col=col*(1.-ov*.7)+lin(vec3(.3,1.,.7))*ov*1.8*(.85+.15*sin(uv.y*400.));return col;}float logoMask(vec2 uv,float lt){vec2 sv=(vec2(uv.x,1.-uv.y)*vec2(1280,720)-vec2(257.2,181.1))/5.8;float rev=smoothstep(sv.x-6.,sv.x,lt*70.-20.);return max(smoothstep(.2,-.2,mark2(sv,lt*.9).x),tx(uv).r*rev);}vec3 sFin(vec2 uv,float lt){vec2 px=vec2(uv.x,1.-uv.y)*vec2(1280,720),sv=(px-vec2(257.2,181.1))/5.8;vec3 ro=vec3(0,0,T*.5),rd=cam(uv,ro,ro+vec3(0,.12,1),0.,1.6);vec3 col=bgGrid(ro,rd,-2.)*.7;vec2 c0=vec2(.5,1.-300./720.),dr=uv-c0;float ry=0.;for(int i=0;i<28;i++)ry+=logoMask(c0+dr*(1.-float(i)/28.*.6),lt)*(1.-float(i)/28.);col+=lin(vec3(.3,.6,1.))*ry/28.*(.6+K*.8);vec2 m=mark2(sv,lt*.9);float rev=smoothstep(sv.x-6.,sv.x,lt*70.-20.),w=tx(uv).r*rev;float sw=smoothstep(4.,0.,abs(sv.x-sv.y*.4-mod(T*60.,300.)+50.));col=mix(col,rowc(m.y)*(1.1+sw),smoothstep(.2,-.2,m.x));col=mix(col,vec3(1.1+sw),w);col+=lin(vec3(.5,.7,1.))*4.*smoothstep(3.,0.,abs(sv.x-(lt*70.-20.)))*step(sv.y,32.)*step(10.,sv.y)*step(lt,2.4);col+=lin(vec3(.6,.8,1.))*tx(uv).g*1.3;return col*(1.-smoothstep(9.,10.5,lt));}void main(){vec2 uv=gl_FragCoord.xy/R;T=U.x;BR=T/1.875;K=U.y;SN=U.z;vec3 c;if(BR<8.)c=sTerm(uv,BR);else if(BR<16.)c=sLogo(uv,BR-8.);else if(BR<32.)c=sDC(uv,BR-16.);else if(BR<40.)c=sOld(uv,BR-32.);else if(BR<56.)c=sCity(uv,BR-40.);else c=sFin(uv,BR-56.);O=vec4(c,1);}",POST_FS="uniform vec2 R;uniform vec4 U;uniform sampler2D S;out vec4 O;float hv(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.545);}void main(){vec2 uv=gl_FragCoord.xy/R;float t=U.x,b=t/1.875,g=0.,fl=0.;float cuts[6]=float[6](8.,16.,32.,40.,56.,64.);for(int i=0;i<6;i++){float d=b-cuts[i];g+=exp(-abs(d)*9.);fl+=d>0.?exp(-d*5.):0.;}g+=U.z*.12*step(16.,b);float bk=hv(vec2(floor(uv.y*24.),floor(t*24.)));if(bk<g*.6)uv.x+=(hv(vec2(bk,t))-.5)*.12*g;vec2 ca=(uv-.5)*(.004+g*.02);vec3 c=vec3(texture(S,uv+ca).r,texture(S,uv).g,texture(S,uv-ca).b),bl=vec3(0);for(int i=2;i<7;i++)bl+=textureLod(S,uv,float(i)).rgb;c+=max(bl-.5,0.)*.12;c+=fl*.6*step(8.,b)*(1.-step(64.,b));vec2 v=uv-.5;c*=1.-dot(v,v)*.7;c+=(hv(uv*R+fract(t)*91.)-.5)*.025;c*=smoothstep(66.,65.5,b);O=vec4(sqrt(max(c,0.)),1);}";
+// ---- HTML runtime: WebGL2 + WebAudio + 2D text layer ----
+var W = 1280, H = 720, cv = document.getElementById("c"), gl = cv.getContext("webgl2"),
+    tc = document.createElement("canvas"), X = tc.getContext("2d"), msg = document.getElementById("m"),
+    OFF = (+location.hash.slice(1) || 0) * BAR, AUD, KT = [], STT = [], ac, t0, ki = 0, si = 0;
+cv.width = tc.width = W; cv.height = tc.height = H;
+
+// ---------- text layer (mirrored by win/main.c using GDI) ----------
+var WP = WORD.map(function (d) { return new Path2D(d); });
+function font(px, mono) { X.font = mono ? "bold " + px + "px Consolas,monospace" : "900 " + px + "px 'Arial Black',Arial,sans-serif"; }
+function drawText(t) {
+  var b = t / BAR, i, l, s, n, x;
+  X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1;
+  X.fillStyle = "#000"; X.fillRect(0, 0, W, H);
+  X.textBaseline = "middle"; X.textAlign = "left";
+  if (b < 8) {                                   // terminal
+    font(25, 1); X.fillStyle = "#f00";
+    for (i = 0; i < TERM.length; i++) {
+      l = TERM[i]; if (b < l[0]) break;
+      s = l[1]; n = Math.min(s.length, (b - l[0]) * BAR * (s[0] == "$" ? 14 : 60) | 0);
+      X.fillText(s.slice(0, n), 70, 80 + i * 36);
+      x = 70 + X.measureText(s.slice(0, n)).width;
+    }
+    if (t * 3 & 1) X.fillRect(x + 2, 66 + (i - 1) * 36, 13, 26);
+  } else if (b >= 32 && b < 40) {                // sine scroller
+    font(76); X.fillStyle = "#f00";
+    X.fillText(SCROLL, W - (t - 32 * BAR) * 420, 620);
+  } else if (b >= 40 && b < 56) {                // hacker overlays
+    font(84); X.fillStyle = "#0f0"; X.textAlign = "center";
+    for (i = 0; i < OVER.length; i++) {
+      l = b - OVER[i][0];
+      if (l >= 0 && l < 2.6 && (l > .3 || t * 16 & 1)) {
+        s = OVER[i][1]; X.fillText(s.slice(0, l * BAR * 18 | 0), 640, 360);
+        x = X.measureText(s).width / 2 + 50;     // box fits the full text
+        X.lineWidth = 4; X.strokeStyle = "#0f0"; X.strokeRect(640 - x, 360 - 75, x * 2, 150);
+      }
+    }
+  } else if (b >= 56) {                          // finale
+    X.fillStyle = "#0f0"; font(28, 1);
+    X.fillText(GREETS, W - (b - 58) * BAR * 260, 672);
+    font(38); X.textAlign = "center"; X.globalAlpha = Math.max(0, Math.min(1, b - 60));
+    X.fillText(SITE, 640, 470);
+    X.globalAlpha = 1; X.fillStyle = "#f00";
+    X.setTransform(5.8, 0, 0, 5.8, 257.2, 181.1);
+    WP.forEach(function (p) { X.fill(p); });
+  }
+}
+
+// ---------- GL ----------
+var HDR = "#version 300 es\nprecision highp float;\n";
+function prog(fs) {
+  var p = gl.createProgram();
+  [[gl.VERTEX_SHADER, "void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}"], [gl.FRAGMENT_SHADER, fs]].forEach(function (a) {
+    var s = gl.createShader(a[0]); gl.shaderSource(s, HDR + a[1]); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  });
+  gl.linkProgram(p); return p;
+}
+function tex(u) {
+  var t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, u ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
+  return t;
+}
+var P1 = prog(SCENE_FS), P2 = prog(POST_FS), FT = tex(0), TT = tex(1), FB = gl.createFramebuffer(),
+    HF = gl.getExtension("EXT_color_buffer_float");
+gl.activeTexture(gl.TEXTURE0);
+gl.texImage2D(gl.TEXTURE_2D, 0, HF ? gl.RGBA16F : gl.RGBA, W, H, 0, gl.RGBA, HF ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+gl.bindFramebuffer(gl.FRAMEBUFFER, FB);
+gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, FT, 0);
+
+function draw(p, t, k, s, smp, unit) {
+  gl.useProgram(p);
+  gl.uniform2f(gl.getUniformLocation(p, "R"), W, H);
+  gl.uniform4f(gl.getUniformLocation(p, "U"), t, k, s, 0);
+  gl.uniform1i(gl.getUniformLocation(p, smp), unit);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+function frame() {
+  var t = ac.currentTime - t0 + OFF, k = 0, s = 0;
+  if (t > SONGLEN) { document.exitFullscreen && document.exitFullscreen(); return; }
+  while (ki < KT.length && KT[ki] <= t) ki++;
+  while (si < STT.length && STT[si] <= t) si++;
+  if (ki) k = Math.exp((KT[ki - 1] - t) * 8);
+  if (si) s = Math.exp((STT[si - 1] - t) * 10);
+  drawText(t);
+  gl.activeTexture(gl.TEXTURE1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tc);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, FB); gl.viewport(0, 0, W, H);
+  draw(P1, t, k, s, "X", 1);
+  gl.activeTexture(gl.TEXTURE0); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  draw(P2, t, k, s, "S", 0);
+  requestAnimationFrame(frame);
+}
+
+// ---------- precalc + start ----------
+setTimeout(function () {
+  var E = songEvents();
+  E.forEach(function (e) { if (e[1] == 0) KT.push(e[0] * ST); if (e[1] == 1) STT.push(e[0] * ST); });
+  KT.sort(function (a, b) { return a - b; }); STT.sort(function (a, b) { return a - b; });
+  AUD = synth(E);
+  function kb(n) { return "<b>" + (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : (n / 1e3).toFixed(1) + " KB") + "</b>"; }
+  msg.innerHTML = "<span>CLICK TO BOOT &middot; " + kb(HTMLSIZE) + "<br><a href=inleed.exe download>DOWNLOAD EXE &middot; " + kb(EXESIZE) +
+    "</a><i><a id=wv>DOWNLOAD WAV &middot; " + kb(44 + AUD[0].length * 4) + "</a><small>pre-rendered &middot; the demo plays it live</small></i></span>";
+  wv.onclick = function () {                     // 16-bit stereo WAV built from the synth output
+    var n = AUD[0].length, d = new DataView(new ArrayBuffer(44 + n * 4)), a = document.createElement("a"), i;
+    [1179011410, 36 + n * 4, 1163280727, 544501094, 16, 131073, SR, SR * 4, 1048580, 1635017060, n * 4]
+      .forEach(function (v, k) { d.setUint32(k * 4, v, 1); });
+    for (i = 0; i < n; i++) { d.setInt16(44 + i * 4, AUD[0][i] * 32767, 1); d.setInt16(46 + i * 4, AUD[1][i] * 32767, 1); }
+    a.href = URL.createObjectURL(new Blob([d])); a.download = "inleed.wav"; a.click();
+  };
+  onclick = function (e) {
+    if (ac || e.target.closest("a")) return;
+    msg.remove(); document.body.style.cursor = "none";
+    document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(function () {});
+    ac = new AudioContext();
+    var buf = ac.createBuffer(2, AUD[0].length, SR), src = ac.createBufferSource();
+    buf.copyToChannel(AUD[0], 0); buf.copyToChannel(AUD[1], 1);
+    src.buffer = buf; src.connect(ac.destination); src.start(0, OFF);
+    t0 = ac.currentTime; frame();
+  };
+}, 50);
+</script>

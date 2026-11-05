@@ -1,5 +1,4 @@
 node_modules/
-dist/inleed-dev.html
 win/app.res
 win/blob.h
 win/data.h
