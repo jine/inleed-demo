@@ -1,15 +1,6 @@
-> [!WARNING]
-> # ⚠️ This is NOT official Inleed content
->
-> **This is a fan project. Nothing else, nothing more.**
->
-> It is not made, endorsed, sponsored or approved by Inleed or Yelles AB, and it does not speak
-> for the company in any way. The Inleed name and logo belong to their owner and appear here
-> only as a tribute.
->
-> It's made by one person, me, in my own time. I don't represent Inleed or anyone else.
-> Wherever the text below says "we", "our" or "the Inleed crew", that's the demo playing a
-> character. It means me, and nothing here is an official statement.
+> **Disclaimer:** this is a fan project, nothing more. It's not made, endorsed or approved by
+> Inleed (Yelles AB) and doesn't speak for the company. It's made by me alone; wherever the text
+> below says "we", "our" or "the Inleed crew", that's the demo playing a character.
 
 ```
      ___ _   _ _     _____ _____ ____
