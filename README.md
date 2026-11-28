@@ -149,9 +149,4 @@ follow.
 All Inleed customers • the support crew • the dev team • the on-call heroes of the night shift •
 every sysadmin who ever rebooted on a Friday • and you, for reading this far.
 
-## credits
-
-Concept, direction and opinions about fonts: jine
-Everything else: the Inleed crew
-
 <sub>Yes, this was made with the help of AI. C'mon, it's 2026.</sub>
